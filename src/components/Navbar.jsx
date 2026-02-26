@@ -6,24 +6,24 @@ const Navbar = () => {
   const { isLoggedIn, logout } = useAuth();
   const navigate = useNavigate();
 
- const handleLogout = async () => {
-  try {
-    await fetch("/api/logout", {
-      method: "POST",
-      credentials: "include", // VERY IMPORTANT
-    });
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/logout", {
+        method: "POST",
+        credentials: "include",
+      });
 
-    logout(); // context state
-    localStorage.removeItem("user");
-    navigate("/login", { replace: true });
-  } catch (err) {
-    console.error("Logout failed", err);
-  }
-};
+      logout();
+      localStorage.removeItem("user");
+      navigate("/login", { replace: true });
+    } catch (err) {
+      console.error("Logout failed", err);
+    }
+  };
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-  const menuItems = ["Trips", "Contact", "About","Login"];
+  const menuItems = ["Trips", "Contact", "About"];
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 bg-white shadow-md">
@@ -36,6 +36,7 @@ const Navbar = () => {
             </h1>
           </div>
 
+          {/* Desktop Menu */}
           <div className="hidden md:flex md:space-x-8">
             <NavLink
               to="/"
@@ -81,6 +82,7 @@ const Navbar = () => {
             )}
           </div>
 
+          {/* Mobile Hamburger */}
           <button
             className="md:hidden text-gray-700 hover:text-primary transition-colors"
             onClick={() => setIsMenuOpen(!isMenuOpen)}
@@ -111,18 +113,57 @@ const Navbar = () => {
           </button>
         </div>
 
+        {/* Mobile Menu */}
         {isMenuOpen && (
           <div className="md:hidden pb-4">
+            <NavLink
+              to="/"
+              className={({ isActive }) =>
+                `block py-2 font-medium transition-colors duration-300 ${
+                  isActive ? "text-black font-bold" : "text-gray-700 hover:text-primary"
+                }`
+              }
+              onClick={() => setIsMenuOpen(false)}
+            >
+              Home
+            </NavLink>
             {menuItems.map((item) => (
-              <a
+              <NavLink
                 key={item}
-                href={`#${item.toLowerCase()}`}
-                className="block py-2 text-gray-700 hover:text-primary transition-colors duration-300 font-medium"
+                to={`/${item}`}
+                className={({ isActive }) =>
+                  `block py-2 font-medium transition-colors duration-300 ${
+                    isActive ? "text-black font-bold" : "text-gray-700 hover:text-primary"
+                  }`
+                }
                 onClick={() => setIsMenuOpen(false)}
               >
                 {item}
-              </a>
+              </NavLink>
             ))}
+            {!isLoggedIn ? (
+              <NavLink
+                to="/login"
+                className={({ isActive }) =>
+                  `block py-2 font-medium transition-colors duration-300 ${
+                    isActive ? "text-black font-bold" : "text-gray-700 hover:text-primary"
+                  }`
+                }
+                onClick={() => setIsMenuOpen(false)}
+              >
+                Login
+              </NavLink>
+            ) : (
+              <button
+                onClick={() => {
+                  handleLogout();
+                  setIsMenuOpen(false);
+                }}
+                className="block py-2 text-gray-700 hover:text-red-600 transition-colors duration-300 font-medium w-full text-left"
+              >
+                Logout
+              </button>
+            )}
           </div>
         )}
       </div>
