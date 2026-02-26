@@ -14,7 +14,7 @@ const Contact = () => {
   const handlesubmit = async (e) => {
     e.preventDefault();
     try {
-      const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/complaint`, {
+      const res = await fetch("/api/complaint", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),

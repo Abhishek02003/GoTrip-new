@@ -6,4 +6,4 @@ const signupSchema = new Schema({
   email: String,
   password: String,
 });
-export const SignupData = mongoose.model('SignupData', signupSchema);   
+export const SignupData = mongoose.model('SignupData', signupSchema);

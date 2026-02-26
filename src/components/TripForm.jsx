@@ -43,7 +43,7 @@ const TripForm = () => {
 
     try {
       const res = await fetch(
-        `${import.meta.env.VITE_BACKEND_URL}/api/generate-itinerary`,
+        "/api/generate-itinerary",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },

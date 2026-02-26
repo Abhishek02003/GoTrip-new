@@ -8,7 +8,7 @@ const Navbar = () => {
 
  const handleLogout = async () => {
   try {
-    await fetch(`${import.meta.env.VITE_BACKEND_URL}/logout`, {
+    await fetch("/api/logout", {
       method: "POST",
       credentials: "include", // VERY IMPORTANT
     });
@@ -23,7 +23,7 @@ const Navbar = () => {
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-  const menuItems = ["Trips", "Contact", "About"];
+  const menuItems = ["Trips", "Contact", "About","Login"];
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 bg-white shadow-md">

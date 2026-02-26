@@ -1,24 +1,150 @@
 import express from "express";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import dotenv from "dotenv";
+import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import cookieParser from "cookie-parser";
+import { GoogleGenerativeAI } from "@google/generative-ai";
+import { Complaint } from "./models/complaints.js";
+import { SignupData } from "./models/signupdata.js";
 
+if (process.env.NODE_ENV !== "production") {
+  dotenv.config();
+}
 
-dotenv.config();
+const app = express();
 
-const router = express.Router();
+app.use(express.json());
+app.use(cookieParser());
 
-// Initialize Gemini client
+// --- MongoDB Connection with Caching (for serverless) ---
+async function connectDB() {
+  if (mongoose.connection.readyState === 1) return;
+  try {
+    await mongoose.connect(process.env.MONGODB_URI, {
+      serverSelectionTimeoutMS: 5000,
+      socketTimeoutMS: 45000,
+    });
+    console.log("✅ MongoDB Connected");
+  } catch (err) {
+    console.log("❌ MongoDB Error:", err);
+    throw err;
+  }
+}
+
+// Middleware to ensure DB is connected before handling requests
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    res.status(500).json({ error: "Database connection failed" });
+  }
+});
+
+// --- Cookie options ---
+const isProduction = process.env.NODE_ENV === "production";
+const cookieOptions = {
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: isProduction ? "none" : "lax",
+  ...(isProduction && { maxAge: 3600000 }),
+};
+
+// --- Auth Routes ---
+
+app.post("/api/signup", async (req, res) => {
+  try {
+    const { fullname, email, password } = req.body;
+    const salt = await bcrypt.genSalt(10);
+    const hash = await bcrypt.hash(password, salt);
+
+    const checkmail = await SignupData.findOne({ email });
+    if (checkmail) {
+      return res.status(400).json({ message: "Email already exists!" });
+    }
+    const newuser = new SignupData({ fullname, email, password: hash });
+    await newuser.save();
+    let token = jwt.sign({ id: newuser._id }, process.env.JWT_SECRET, {
+      expiresIn: "1h",
+    });
+    res.cookie("token", token, cookieOptions);
+
+    res.status(201).json({ message: "User registered successfully!" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+app.post("/api/login", async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    const user = await SignupData.findOne({ email });
+    if (!user) {
+      return res.status(400).json({ message: "User not found" });
+    }
+    const isMatched = await bcrypt.compare(password, user.password);
+    if (!isMatched) {
+      return res.status(400).json({ message: "Invalid password" });
+    }
+
+    let token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, {
+      expiresIn: "1h",
+    });
+    res.cookie("token", token, cookieOptions);
+
+    res.json({
+      message: "login successful",
+      user: {
+        id: user._id,
+        fullname: user.fullname,
+        email: user.email,
+      },
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+app.post("/api/logout", (req, res) => {
+  res.clearCookie("token", {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "lax",
+  });
+
+  res.json({ message: "Logged out successfully" });
+});
+
+// --- Complaint Route ---
+
+app.post("/api/complaint", async (req, res) => {
+  try {
+    const { name, email, subject, message } = req.body;
+    const newComplaint = new Complaint({ name, email, subject, message });
+    await newComplaint.save();
+
+    res.status(201).json({ message: "Complaint submitted successfully!" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// --- AI Itinerary Route ---
+
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
-router.post("/generate-itinerary", async (req, res) => {
+app.post("/api/generate-itinerary", async (req, res) => {
   try {
     const { destination, duration, people, budget } = req.body;
 
-    // Validation
     if (!destination || !duration || !people || !budget) {
       return res.status(400).json({ error: "All fields are required" });
     }
-    // Prompt
+
     const prompt = `
 You are an expert travel planner AI. Generate a detailed and realistic travel itinerary.
 
@@ -111,7 +237,6 @@ Respond ONLY with valid JSON in EXACTLY this format (no markdown, no code blocks
 }
 `;
 
-    // ✅ Use Gemini Pro (stable)
     const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 
     const result = await model.generateContent(prompt);
@@ -124,7 +249,6 @@ Respond ONLY with valid JSON in EXACTLY this format (no markdown, no code blocks
         .json({ error: "AI failed to generate itinerary" });
     }
 
-    // Strip markdown code fences if Gemini wraps the JSON
     const cleanedText = aiText.replace(/```json\s*/gi, "").replace(/```\s*/g, "").trim();
     const parsed = JSON.parse(cleanedText);
 
@@ -132,7 +256,6 @@ Respond ONLY with valid JSON in EXACTLY this format (no markdown, no code blocks
   } catch (error) {
     console.error("AI Error:", error.message);
 
-    // Handle rate limit cleanly
     if (error.message?.includes("429")) {
       return res.status(429).json({
         error: "AI rate limit reached. Please try again in a few seconds.",
@@ -145,9 +268,18 @@ Respond ONLY with valid JSON in EXACTLY this format (no markdown, no code blocks
   }
 });
 
-export default router;
+// --- Health check ---
+app.get("/api", (req, res) => {
+  res.json({ status: "GoTrip API is running ✅" });
+});
 
+// --- Local development server ---
+if (process.env.NODE_ENV !== "production") {
+  const PORT = process.env.PORT || 3000;
+  app.listen(PORT, () => {
+    console.log("Server is running on port", PORT);
+  });
+}
 
-
-
-
+// --- Vercel serverless export ---
+export default app;
